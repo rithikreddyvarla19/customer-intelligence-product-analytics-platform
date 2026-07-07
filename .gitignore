@@ -1,0 +1,31 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Generated data and local marts
+sample_data/generated/
+marts/
+spark-warehouse/
+logs/
+*.parquet
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Local database and secrets
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+
+# BI artifacts
+*.pbix
+*.pbit
+*.xlsx

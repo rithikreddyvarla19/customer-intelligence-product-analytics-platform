@@ -1,0 +1,12 @@
+customer_intelligence_postgres:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: localhost
+      user: postgres
+      password: postgres
+      port: 5432
+      dbname: customer_intelligence
+      schema: analytics
+      threads: 4

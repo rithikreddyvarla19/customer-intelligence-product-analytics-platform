@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    tables:
+      - name: customers
+      - name: subscriptions
+      - name: transactions
+      - name: customer_interactions
+      - name: clickstream_events
+      - name: product_usage_events
