@@ -1,4 +1,7 @@
 import pandas as pd
+import pytest
+
+from etl.customer360_features import latest_subscription_status
 
 
 def test_churn_requires_no_newer_active_subscription():
@@ -10,8 +13,24 @@ def test_churn_requires_no_newer_active_subscription():
         }
     )
 
-    latest = subscriptions.sort_values("subscription_start_date").groupby("customer_id").tail(1)
-    churned_customers = set(latest.loc[latest["subscription_status"].isin(["cancelled", "expired"]), "customer_id"])
+    subscriptions["mrr"] = [10, 20, 10]
+    latest = latest_subscription_status(subscriptions)
+    churned_customers = set(
+        latest.loc[latest["latest_status"].isin(["cancelled", "expired"]), "customer_id"]
+    )
 
     assert "C1" not in churned_customers
     assert "C2" in churned_customers
+
+
+def test_latest_subscription_rejects_invalid_dates():
+    subscriptions = pd.DataFrame(
+        {
+            "customer_id": ["C1"],
+            "subscription_start_date": ["bad"],
+            "subscription_status": ["active"],
+            "mrr": [10],
+        }
+    )
+    with pytest.raises(ValueError, match="invalid"):
+        latest_subscription_status(subscriptions)

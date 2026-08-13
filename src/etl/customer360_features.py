@@ -3,11 +3,41 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = PROJECT_ROOT / "sample_data" / "generated" / "raw"
 MART_DIR = PROJECT_ROOT / "marts"
 AS_OF_DATE = pd.Timestamp("2026-07-01")
+
+
+def latest_subscription_status(subscriptions: pd.DataFrame) -> pd.DataFrame:
+    required = {"customer_id", "subscription_start_date", "subscription_status", "mrr"}
+    missing = sorted(required - set(subscriptions.columns))
+    if missing:
+        raise ValueError(f"subscriptions missing columns: {', '.join(missing)}")
+    if subscriptions.empty:
+        return pd.DataFrame(
+            columns=["customer_id", "latest_subscription_start", "latest_status", "active_mrr"]
+        )
+    frame = subscriptions.copy()
+    frame["subscription_start_date"] = pd.to_datetime(
+        frame["subscription_start_date"], errors="coerce"
+    )
+    if frame["subscription_start_date"].isna().any():
+        raise ValueError("subscription_start_date contains invalid values")
+    latest = (
+        frame.sort_values(["customer_id", "subscription_start_date"])
+        .groupby("customer_id", as_index=False)
+        .tail(1)
+    )
+    latest["active_mrr"] = latest["mrr"].where(latest["subscription_status"].eq("active"), 0)
+    return latest[
+        ["customer_id", "subscription_start_date", "subscription_status", "active_mrr"]
+    ].rename(
+        columns={
+            "subscription_start_date": "latest_subscription_start",
+            "subscription_status": "latest_status",
+        }
+    )
 
 
 def load_sources() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -17,7 +47,9 @@ def load_sources() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFra
         parse_dates=["subscription_start_date", "subscription_end_date"],
     )
     transactions = pd.read_csv(RAW_DIR / "transactions.csv", parse_dates=["transaction_date"])
-    interactions = pd.read_csv(RAW_DIR / "customer_interactions.csv", parse_dates=["interaction_date"])
+    interactions = pd.read_csv(
+        RAW_DIR / "customer_interactions.csv", parse_dates=["interaction_date"]
+    )
     usage = pd.read_csv(RAW_DIR / "product_usage_events.csv", parse_dates=["event_ts"])
     return customers, subscriptions, transactions, interactions, usage
 
@@ -33,12 +65,16 @@ def build_customer_360() -> pd.DataFrame:
         avg_order_value=("net_amount", "mean"),
     )
 
-    sub_features = subscriptions.groupby("customer_id").agg(
-        first_subscription_date=("subscription_start_date", "min"),
-        latest_subscription_start=("subscription_start_date", "max"),
-        active_mrr=("mrr", lambda s: s[subscriptions.loc[s.index, "subscription_status"].eq("active")].sum()),
-        has_active_subscription=("subscription_status", lambda s: bool((s == "active").any())),
-        has_churned_subscription=("subscription_status", lambda s: bool(s.isin(["cancelled", "expired"]).any())),
+    first_subscription = (
+        subscriptions.groupby("customer_id")["subscription_start_date"]
+        .min()
+        .rename("first_subscription_date")
+    )
+    latest_subscription = latest_subscription_status(subscriptions).set_index("customer_id")
+    sub_features = latest_subscription.join(first_subscription)
+    sub_features["has_active_subscription"] = sub_features["latest_status"].eq("active")
+    sub_features["has_churned_subscription"] = sub_features["latest_status"].isin(
+        ["cancelled", "expired"]
     )
 
     interaction_features = interactions.groupby("customer_id").agg(
@@ -48,7 +84,12 @@ def build_customer_360() -> pd.DataFrame:
     )
 
     usage_features = usage.groupby("customer_id").agg(
-        usage_events_90d=("usage_event_id", lambda s: int((usage.loc[s.index, "event_ts"] >= AS_OF_DATE - pd.Timedelta(days=90)).sum())),
+        usage_events_90d=(
+            "usage_event_id",
+            lambda s: int(
+                (usage.loc[s.index, "event_ts"] >= AS_OF_DATE - pd.Timedelta(days=90)).sum()
+            ),
+        ),
         active_product_areas=("product_area", "nunique"),
         last_usage_ts=("event_ts", "max"),
     )
@@ -70,7 +111,9 @@ def build_customer_360() -> pd.DataFrame:
     c360["active_product_areas"] = c360["active_product_areas"].fillna(0).astype(int)
     c360["customer_age_days"] = (AS_OF_DATE - c360["signup_date"]).dt.days
     c360["days_since_last_usage"] = (AS_OF_DATE - c360["last_usage_ts"]).dt.days.fillna(9999)
-    c360["days_since_last_transaction"] = (AS_OF_DATE - c360["last_transaction_date"]).dt.days.fillna(9999)
+    c360["days_since_last_transaction"] = (
+        AS_OF_DATE - c360["last_transaction_date"]
+    ).dt.days.fillna(9999)
 
     # Practical churn-risk proxy. It is not a predictive model; it gives CS teams a triage list.
     c360["churn_risk_score"] = (

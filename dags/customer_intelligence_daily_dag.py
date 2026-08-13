@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,7 +18,7 @@ default_args = {
 with DAG(
     dag_id="customer_intelligence_daily_refresh",
     default_args=default_args,
-    start_date=datetime(2026, 1, 1),
+    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
     schedule="15 5 * * *",
     catchup=False,
     tags=["customer360", "product-analytics", "powerbi"],
@@ -49,4 +48,9 @@ with DAG(
         bash_command=f"cd {PROJECT_ROOT / 'dbt'} && dbt build",
     )
 
-    generate_data >> local_quality_checks >> [customer_360_features, spark_sessionization] >> dbt_build
+    (
+        generate_data
+        >> local_quality_checks
+        >> [customer_360_features, spark_sessionization]
+        >> dbt_build
+    )
