@@ -1,10 +1,9 @@
 # customer-intelligence-product-analytics-platform
 
-Customer 360 and product analytics platform using SQL, Python, PySpark, PostgreSQL, dbt, Azure Data Factory-style pipeline documentation, and Power BI semantic model notes.
+Builds customer health and product-adoption features from synthetic customer, subscription, transaction, interaction, and usage extracts. The tested local path uses pandas; database, Spark, dbt, and orchestration assets require separate environments.
 
 The project answers questions that usually sit across Marketing, Product, Customer Success, and Finance: who is converting, who is retaining, who is likely to churn, which product areas drive adoption, and how much customer lifetime value is at risk.
 
-This is a standalone repository and should be pushed to its own GitHub repo.
 
 ## Business Problem
 
@@ -71,7 +70,7 @@ These are laptop-friendly row counts. Increase CLI parameters when running Spark
 ```bash
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -e ".[dev]"
 ```
 
 Generate source data:
