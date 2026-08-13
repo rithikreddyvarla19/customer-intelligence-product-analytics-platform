@@ -4,7 +4,6 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy import create_engine, text
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = PROJECT_ROOT / "sample_data" / "generated" / "raw"
 SCHEMA_PATH = PROJECT_ROOT / "sql" / "00_postgres_schema.sql"
@@ -23,7 +22,9 @@ TABLE_FILES = {
 def main() -> None:
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
-        raise RuntimeError("DATABASE_URL is required, for example postgresql+psycopg2://postgres:postgres@localhost:5432/customer_intelligence")
+        raise RuntimeError(
+            "DATABASE_URL is required, for example postgresql+psycopg2://postgres:postgres@localhost:5432/customer_intelligence"
+        )
 
     engine = create_engine(database_url)
     with engine.begin() as connection:
@@ -34,7 +35,15 @@ def main() -> None:
     for table_name, file_name in TABLE_FILES.items():
         schema, table = table_name.split(".")
         df = pd.read_csv(RAW_DIR / file_name)
-        df.to_sql(table, engine, schema=schema, if_exists="replace", index=False, method="multi", chunksize=5000)
+        df.to_sql(
+            table,
+            engine,
+            schema=schema,
+            if_exists="replace",
+            index=False,
+            method="multi",
+            chunksize=5000,
+        )
         print(f"loaded {len(df):,} rows into {table_name}")
 
 
